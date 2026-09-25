@@ -1,9 +1,9 @@
 <?php
 /**
- * Plugin Name: ImgPress
+ * Plugin Name: ImgPress – Advanced Media Optimization, Cache & R2 Offloader
  * Plugin URI:  https://github.com/binjuhor/imgpress-wp
  * Description: Optimize media, offload files to R2, and speed up WordPress with opt-in caching tools.
- * Version:     1.2.11
+ * Version:     1.2.12
  * Author:      Binjuhor
  * Author URI: https://binjuhor.com
  * License:     MIT
