@@ -6,7 +6,7 @@ defined('ABSPATH') || exit;
 
 class Cache_Compatibility
 {
-    private array $knownPlugins = [
+    private const KNOWN_PLUGINS = [
         'wp-rocket/wp-rocket.php' => 'WP Rocket',
         'flying-press/flying-press.php' => 'FlyingPress',
         'litespeed-cache/litespeed-cache.php' => 'LiteSpeed Cache',
@@ -31,13 +31,28 @@ class Cache_Compatibility
         }
 
         $active = [];
-        foreach ($this->knownPlugins as $pluginFile => $name) {
+        foreach (self::KNOWN_PLUGINS as $pluginFile => $name) {
             if (is_plugin_active($pluginFile)) {
                 $active[$pluginFile] = $name;
             }
         }
 
         return $active;
+    }
+
+    public static function hasActiveConflict(): bool
+    {
+        if (!function_exists('is_plugin_active')) {
+            require_once ABSPATH . 'wp-admin/includes/plugin.php';
+        }
+
+        foreach (array_keys(self::KNOWN_PLUGINS) as $pluginFile) {
+            if (is_plugin_active($pluginFile)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function hasConflict(): bool

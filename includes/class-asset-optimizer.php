@@ -17,6 +17,28 @@ class Asset_Optimizer
         add_filter('style_loader_src', [$this, 'maybeMinifyCss'], 20, 2);
         add_filter('script_loader_src', [$this, 'maybeMinifyJs'], 20, 2);
         add_action('admin_post_imgpress_purge_asset_cache', [$this, 'handlePurge']);
+        add_action('update_option_' . Config::OPTION_KEY, [$this, 'onOptionsUpdated'], 10, 2);
+    }
+
+    /**
+     * Purge minified assets when the settings that produce them change, or when
+     * the cache/optimizer is disabled entirely, so stale minified files are not
+     * left behind on disk.
+     */
+    public function onOptionsUpdated($old, $new): void
+    {
+        if (!is_array($old) || !is_array($new)) {
+            return;
+        }
+
+        $keys = ['cache_enabled', 'optimize_css_minify', 'optimize_js_minify', 'optimize_excluded_assets'];
+
+        foreach ($keys as $key) {
+            if (($old[$key] ?? null) !== ($new[$key] ?? null)) {
+                $this->purge();
+                return;
+            }
+        }
     }
 
     public function maybeMinifyCss(string $src, string $handle): string

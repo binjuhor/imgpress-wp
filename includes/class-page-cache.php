@@ -294,7 +294,20 @@ class Page_Cache
      */
     public function onImgpressOptionsUpdated($old, $new): void
     {
-        if (empty($new['cache_enabled']) || !is_array($old) || !is_array($new)) {
+        if (!is_array($old) || !is_array($new)) {
+            return;
+        }
+
+        $wasEnabled = !empty($old['cache_enabled']);
+        $isEnabled = !empty($new['cache_enabled']);
+
+        // Disabling cache must clear stored pages so they can never be served again.
+        if ($wasEnabled && !$isEnabled) {
+            $this->purgeAll();
+            return;
+        }
+
+        if (!$isEnabled) {
             return;
         }
 
