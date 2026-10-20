@@ -24,6 +24,13 @@ class Cache_Dropin
 
     public static function install(): bool
     {
+        // Refuse to install when another page cache owns the drop-in or WP_CACHE,
+        // otherwise both plugins fight over the same files and toggling breaks.
+        if (Cache_Compatibility::hasActiveConflict()) {
+            self::$lastError = 'Another page cache plugin is active. Deactivate it before enabling ImgPress caching to avoid duplicate cache files and drop-in conflicts.';
+            return false;
+        }
+
         $loader = self::loaderPath();
 
         if (file_exists($loader) && !self::isOwned()) {

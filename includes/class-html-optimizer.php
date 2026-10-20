@@ -301,6 +301,7 @@ class Html_Optimizer
             if ($hasDefer && !empty($script['src'])
                 && empty($script['defer'])
                 && empty($script['async'])
+                && !$this->isJqueryCore((string) $script['src'])
                 && !$this->matchesAnyKeyword($scriptTag, $deferExcludes)) {
                 $replacement = $this->makeDeferredScript($scriptTag, $script);
                 $html = str_replace($scriptTag, $replacement, $html);
@@ -419,6 +420,11 @@ JS;
     private function shouldDelayScript(string $scriptTag, array $attrs, string $delayMethod, array $selected, array $allExcludes): bool
     {
         $source = $attrs['src'] ?? $scriptTag;
+
+        if ($this->isJqueryCore((string) $source)) {
+            return false;
+        }
+
         $matches = $delayMethod === 'selected'
             ? $this->matchesAnyKeyword($scriptTag, $selected)
             : !$this->matchesAnyKeyword($scriptTag, $allExcludes);
@@ -575,6 +581,25 @@ JS;
             },
             $content
         ) ?: $content;
+    }
+
+    private function isJqueryCore(string $src): bool
+    {
+        $path = strtolower((string) wp_parse_url(html_entity_decode($src), PHP_URL_PATH));
+        if ($path === '') {
+            return false;
+        }
+
+        $basename = basename($path);
+        if (in_array($basename, [
+            'jquery.js', 'jquery.min.js',
+            'jquery-core.js', 'jquery-core.min.js',
+            'jquery-migrate.js', 'jquery-migrate.min.js',
+        ], true)) {
+            return true;
+        }
+
+        return str_contains($path, '/jquery/jquery');
     }
 
     private function matchesAnyKeyword(string $subject, array $keywords): bool
