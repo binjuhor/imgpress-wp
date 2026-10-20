@@ -660,12 +660,19 @@ JS;
 
     private function makeAsyncStylesheet(string $originalTag, string $href, string $media): string
     {
+        // Preload instead of the media="print" trick: CSS combiners (e.g. WP Fastest Cache) rewrite
+        // rel="stylesheet" links and drop the onload swap, leaving the sheet stuck as print-only.
+        $media = $media ?: 'all';
         $attributes = $this->parseTag($originalTag);
-        $attributes['media'] = 'print';
-        $attributes['onload'] = "this.onload=null;this.media='" . esc_js($media ?: 'all') . "';";
+        unset($attributes['media']);
+        $attributes['rel'] = 'preload';
+        $attributes['as'] = 'style';
         $attributes['href'] = $href;
+        $attributes['onload'] = "this.onload=null;this.rel='stylesheet';this.media='" . esc_js($media) . "';";
 
-        return $this->buildTag('link', $attributes);
+        $fallback = $this->buildTag('link', ['rel' => 'stylesheet', 'href' => $href, 'media' => $media]);
+
+        return $this->buildTag('link', $attributes) . '<noscript>' . $fallback . '</noscript>';
     }
 
     private function makeInteractionStylesheet(string $originalTag, string $href): string
