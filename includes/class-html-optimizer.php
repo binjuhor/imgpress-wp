@@ -438,9 +438,26 @@ JS;
 
     private function minifyHtml(string $html): string
     {
-        $html = preg_replace('/<!--(?!\[if).*?-->/s', '', $html) ?? $html;
-        $html = preg_replace('/>\s+</', '><', $html) ?? $html;
-        $html = preg_replace('/\s{2,}/', ' ', $html) ?? $html;
+        // Whitespace is significant inside these elements (e.g. `//` line comments in
+        // inline JS), so stash them before collapsing and restore them afterwards.
+        $preserved = [];
+        $html = preg_replace_callback(
+            '/<(script|style|pre|textarea)\b[^>]*>.*?<\/\1>/is',
+            function (array $match) use (&$preserved): string {
+                $key = '<!--imgpress-preserve-' . count($preserved) . '-->';
+                $preserved[$key] = $match[0];
+
+                return $key;
+            },
+            $html
+        ) ?? $html;
+
+        $minified = preg_replace('/<!--(?!\[if|imgpress-preserve-).*?-->/s', '', $html);
+        $minified = $minified === null ? null : preg_replace('/>\s+</', '><', $minified);
+        $minified = $minified === null ? null : preg_replace('/\s{2,}/', ' ', $minified);
+
+        // Bail out to the unminified markup if any regex failed (e.g. backtrack limit).
+        $html = strtr($minified ?? $html, $preserved);
 
         return trim($html);
     }
