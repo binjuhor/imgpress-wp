@@ -369,16 +369,33 @@ PHP;
             return true;
         }
 
-        $clean = preg_replace('/\s*\/\* ' . preg_quote(self::WPCACHE_MARKER, '/') . ' \*\/[^\n]*\n?/', '', $contents, 1);
-        if ($clean === null) {
+        // Remove only the managed line itself. Consuming surrounding whitespace would
+        // glue "<?php" to the next token (e.g. "<?php/**"), which PHP no longer treats
+        // as an open tag and wp-config.php would be printed as plain text.
+        $clean = preg_replace('/^[ \t]*\/\* ' . preg_quote(self::WPCACHE_MARKER, '/') . ' \*\/[^\r\n]*(?:\r?\n)?/m', '', $contents, 1);
+        if ($clean === null || !self::hasValidOpenTag($clean)) {
+            self::$lastError = 'Could not safely remove WP_CACHE from wp-config.php. Remove the ImgPress line manually.';
             return false;
         }
 
         return self::writeWpConfig($path, $clean);
     }
 
+    /**
+     * wp-config.php must open with "<?php" followed by whitespace, or PHP outputs it verbatim.
+     */
+    private static function hasValidOpenTag(string $contents): bool
+    {
+        return (bool) preg_match('/^(?:\xEF\xBB\xBF)?<\?php\s/', $contents);
+    }
+
     private static function writeWpConfig(string $path, string $contents): bool
     {
+        if (!self::hasValidOpenTag($contents)) {
+            self::$lastError = 'Refusing to write wp-config.php: result would not start with a valid PHP open tag.';
+            return false;
+        }
+
         if (!is_writable($path)) {
             self::$lastError = 'wp-config.php is not writable. Define WP_CACHE manually.';
             return false;
