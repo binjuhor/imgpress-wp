@@ -26,6 +26,12 @@ function wp_get_attachment_metadata($attachmentId) {
     return $mockAttachments[$attachmentId]['metadata'] ?? [];
 }
 
+function wp_update_attachment_metadata($attachmentId, $metadata) {
+    global $mockAttachments;
+    $mockAttachments[$attachmentId]['metadata'] = $metadata;
+    return true;
+}
+
 function wp_upload_dir() {
     return [
         'basedir' => '/var/www/html/wp-content/uploads',
@@ -569,6 +575,41 @@ testCase('Partial failure: abort if one sub-size fails', function () {
     assert_false($result, 'Upload should fail on partial failure');
     assert_equals($mockMeta[13]['_imgpress_r2']['status'], 'failed', 'Status should be failed');
     assert_count(0, $mockDeletedFiles, 'A partial R2 failure must keep every local file');
+});
+
+// A failed re-upload must not forget objects that are already in R2
+testCase('Failed re-upload keeps recorded keys and reports the reason', function () {
+    global $mockAttachments, $mockMeta;
+
+    $mockAttachments[14] = [
+        'file' => '/var/www/html/wp-content/uploads/2026/14/photo.jpg',
+        'mime' => 'image/jpeg',
+        'metadata' => [],
+    ];
+    $mockMeta[14]['_imgpress_r2'] = [
+        'status' => 'uploaded',
+        'key' => '2026/14/photo.jpg',
+        'url' => 'https://cdn.example.com/2026/14/photo.jpg',
+        'sizes' => [],
+    ];
+
+    $mockClient = new MockR2Client();
+    $mockClient->setFailure(true);
+    $mockSettings = new MockSettings();
+
+    $uploader = createMockUploader($mockClient, $mockSettings);
+    assert_false($uploader->upload(14), 'Upload should fail');
+    assert_equals($uploader->getLastError(), 'HTTP 400: Simulated failure', 'Reason should be reported');
+    $meta = $mockMeta[14]['_imgpress_r2'];
+    assert_equals($meta['status'], 'failed', 'Status should be failed');
+    assert_equals($meta['key'], '2026/14/photo.jpg', 'Existing key should be retained');
+
+    // Credentials corrected, local copy gone: the recorded object still counts.
+    $mockClient->setFailure(false);
+    $retry = new ImgPress\R2_Uploader($mockClient, $mockSettings);
+    assert_true($retry->upload(14), 'Retry should recover');
+    assert_equals($mockMeta[14]['_imgpress_r2']['status'], 'uploaded', 'Status should recover');
+    assert_false(isset($mockMeta[14]['_imgpress_r2']['error']), 'Error should be cleared');
 });
 
 echo "\n=== Test Summary ===\n";

@@ -92,7 +92,11 @@ class R2_Bulk
 				'url'    => $status['url'] ?? '',
 			]);
 		} else {
-			wp_send_json_error(['id' => $attachmentId, 'name' => $name]);
+			wp_send_json_error([
+				'id'    => $attachmentId,
+				'name'  => $name,
+				'error' => $this->uploader->getLastError(),
+			]);
 		}
 	}
 

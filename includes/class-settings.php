@@ -303,8 +303,17 @@ class Settings
         $result = $client->headBucket();
 
         if ($result['ok']) {
+            $write = $client->testWriteAccess();
+            if (!$write['ok']) {
+                wp_send_json_error(sprintf(
+                    'Bucket is reachable, but the write/delete test failed (HTTP %d: %s). The R2 API token needs "Object Read & Write" permission for this bucket.',
+                    (int) $write['status'],
+                    $write['error'] ?? 'Unknown error'
+                ));
+            }
+
             wp_send_json_success([
-                'message' => 'Connected to R2 bucket',
+                'message' => 'Connected to R2 bucket (read and write)',
                 'publicDomain' => $this->getR2CustomDomain(),
             ]);
         } else {

@@ -116,12 +116,13 @@
                     }
                 } else {
                     var errName = (res.data && res.data.name) ? res.data.name : '#' + id;
+                    var reason  = typeof res.data === 'string' ? res.data : (res.data && res.data.error);
                     failed++;
                     $('#ip-r2-failed-count').text(failed);
                     $('#ip-r2-results-tbody').append(
                         '<tr class="ip-row--error">' +
                         '<td class="ip-file">' + $('<div>').text(errName).html() + '</td>' +
-                        '<td colspan="2"><span class="ip-err">Upload failed</span></td>' +
+                        '<td colspan="2"><span class="ip-err">' + $('<div>').text(reason ? 'Upload failed: ' + reason : 'Upload failed').html() + '</span></td>' +
                         '</tr>'
                     );
                 }

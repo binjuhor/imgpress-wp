@@ -337,7 +337,7 @@ class Media_Columns
         $ok = $this->uploader->upload($attachmentId);
 
         if (!$ok) {
-            wp_send_json_error('Upload to R2 failed — check error log.');
+            wp_send_json_error($this->uploader->getLastError() ?: 'Upload to R2 failed — check error log.');
         }
 
         $status = $this->uploader->getStatus($attachmentId);
@@ -394,7 +394,8 @@ class Media_Columns
             echo $this->compactButton('ip-r2-btn ip-r2-remove-btn', __('Remove R2', 'imgpress-wp'), $postId);
             echo '<span class="ip-r2-result" role="status" aria-live="polite"></span>';
         } elseif ($status && $status['status'] === 'failed') {
-            echo '<span class="ip-err">R2 failed</span>';
+            $error = (string) ($status['error'] ?? '');
+            echo '<span class="ip-err">' . esc_html($error !== '' ? "R2 failed: {$error}" : 'R2 failed') . '</span>';
             echo $this->compactButton('ip-r2-btn ip-r2-push-btn', __('Retry R2', 'imgpress-wp'), $postId);
             echo '<span class="ip-r2-result" role="status" aria-live="polite"></span>';
         } else {

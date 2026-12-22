@@ -141,7 +141,8 @@
                 $block.find('.ip-r2-remove-btn').trigger('focus');
             } else {
                 restoreButton($btn);
-                $result.html('<span class="ip-err">Upload failed</span>');
+                var reason = typeof res.data === 'string' && res.data ? res.data : 'Upload failed';
+                $result.html($('<span class="ip-err">').text(reason));
             }
         }).fail(function () {
             restoreButton($btn);

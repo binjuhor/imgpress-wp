@@ -236,6 +236,24 @@ class R2_Client
     }
 
     /**
+     * Verify the credentials can write to the bucket by uploading and removing a
+     * tiny object. A bucket HEAD also succeeds for read-only tokens, so it cannot
+     * tell whether offloading will work.
+     *
+     * @return array{ok: bool, status: int, error?: string}
+     */
+    public function testWriteAccess(): array
+    {
+        $key = 'imgpress-connection-test-' . bin2hex(random_bytes(8)) . '.txt';
+        $result = $this->putObject($key, 'ImgPress connection test', 'text/plain');
+        if (!$result['ok']) {
+            return $result;
+        }
+
+        return $this->deleteObject($key);
+    }
+
+    /**
      * List one page of bucket objects through S3 ListObjectsV2.
      *
      * @return array{ok:bool,status:int,objects?:array<int,array{key:string,size:int,lastModified:string}>,nextToken?:string,error?:string}

@@ -60,7 +60,7 @@ Use the **Test Connection** button to verify the API is reachable before saving.
 | Delete local files | Disabled | ⚠️ Permanently delete local files after R2 sync |
 | Rewrite content URLs | Disabled | Rewrite hardcoded image URLs in posts to R2 URLs |
 
-Use the **Test R2 Connection** button to verify your R2 credentials are valid.
+Use the **Test R2 Connection** button to verify that your credentials can reach and write to the bucket. The test uploads and immediately deletes a small object, so the API token needs **Object Read & Write** permission.
 
 The Cloudflare S3 API endpoint (`https://{account-id}.r2.cloudflarestorage.com`) is for authenticated access, not for public media delivery. ImgPress builds attachment URLs from the configured public hostname and each object's stored R2 key, so you can switch from an `r2.dev` development hostname to a custom domain after offloading without re-uploading the files.
 

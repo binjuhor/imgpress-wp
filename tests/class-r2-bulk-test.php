@@ -46,6 +46,12 @@ function wp_get_attachment_metadata($attachmentId) {
 	return $mockAttachments[$attachmentId]['metadata'] ?? [];
 }
 
+function wp_update_attachment_metadata($attachmentId, $metadata) {
+	global $mockAttachments;
+	$mockAttachments[$attachmentId]['metadata'] = $metadata;
+	return true;
+}
+
 function wp_upload_dir() {
 	return [
 		'basedir' => '/var/www/html/wp-content/uploads',

@@ -12,6 +12,7 @@ defined('ABSPATH') || exit;
 class R2_Uploader
 {
 	private $fileReader;
+	private string $lastError = '';
 
 	public function __construct(
 		private $client,
@@ -32,10 +33,12 @@ class R2_Uploader
 	 */
 	public function upload(int $attachmentId): bool
 	{
+		$this->lastError = '';
 		$previousMeta = $this->getStatus($attachmentId);
 		// Guard: R2 must be configured
 		if (!$this->settings->isR2Configured()) {
 			error_log("[ImgPress R2] Skipping upload for attachment {$attachmentId}: R2 not configured");
+			$this->lastError = 'R2 is not configured';
 			return false;
 		}
 
@@ -49,6 +52,7 @@ class R2_Uploader
 		$files = $this->collectFiles($attachmentId);
 		if (empty($files)) {
 			error_log("[ImgPress R2] No files to upload for attachment {$attachmentId}");
+			$this->lastError = 'No files found for this attachment';
 			return false;
 		}
 
@@ -75,7 +79,7 @@ class R2_Uploader
 				}
 
 				error_log("[ImgPress R2] Could not read file: {$path} (attachment {$attachmentId}, size: {$sizeName})");
-				$this->markUploadFailed($attachmentId);
+				$this->markUploadFailed($attachmentId, "Local file missing or unreadable: {$key}", $previousMeta);
 				return false;
 			}
 
@@ -95,7 +99,12 @@ class R2_Uploader
 
 			if (!$result['ok']) {
 				error_log("[ImgPress R2] Upload failed for {$key} (attachment {$attachmentId}): " . ($result['error'] ?? 'Unknown error'));
-				$this->markUploadFailed($attachmentId);
+				$status = (int) ($result['status'] ?? 0);
+				$this->markUploadFailed(
+					$attachmentId,
+					($status ? "HTTP {$status}: " : '') . ($result['error'] ?? 'Unknown error'),
+					$previousMeta
+				);
 				return false;
 			}
 		}
@@ -258,6 +267,12 @@ class R2_Uploader
 		return true;
 	}
 
+	/** Reason the most recent upload() call failed, or an empty string. */
+	public function getLastError(): string
+	{
+		return $this->lastError;
+	}
+
 	/**
 	 * Get R2 upload status for attachment.
 	 *
@@ -399,16 +414,22 @@ class R2_Uploader
 
 	/**
 	 * Mark upload as failed without modifying local files.
+	 * Object keys from an earlier successful upload are retained: those objects
+	 * still exist in R2, and a retry, download or orphan scan needs to know that.
 	 *
-	 * @param int $attachmentId WordPress attachment post ID
+	 * @param int        $attachmentId WordPress attachment post ID
+	 * @param string     $error        Reason shown to the administrator
+	 * @param array|null $previousMeta R2 record before this upload attempt
 	 *
 	 * @return void
 	 */
-	private function markUploadFailed(int $attachmentId): void
+	private function markUploadFailed(int $attachmentId, string $error, ?array $previousMeta): void
 	{
-		$meta = [
+		$this->lastError = $error;
+		$meta = array_merge($previousMeta ?? [], [
 			'status' => 'failed',
-		];
+			'error'  => $error,
+		]);
 
 		update_post_meta($attachmentId, '_imgpress_r2', $meta);
 	}
