@@ -315,7 +315,16 @@ class R2_Bulk
 
 		$uploaded = is_array($status['sizes'] ?? null) ? array_keys($status['sizes']) : [];
 
-		return array_diff($sizeNames, $uploaded) === [];
+		// Sizes missing from both places cannot be offloaded until they are regenerated.
+		$missing = is_array($status['missing'] ?? null) ? $status['missing'] : [];
+		foreach (array_diff($sizeNames, $uploaded) as $sizeName) {
+			$path = dirname((string) $attachedFile) . '/' . ($metadata['sizes'][$sizeName]['file'] ?? '');
+			if (!in_array($sizeName, $missing, true) || is_file($path)) {
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	private function getUploadedIds(): array

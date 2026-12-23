@@ -41,6 +41,8 @@ class Page_Cache
         add_action('wp_trash_post', [$this, 'purgeRelated']);
         add_action('untrash_post', [$this, 'purgeRelated']);
         add_action('switch_theme', [$this, 'purgeAll']);
+        // Cached HTML may reference media files that were just deleted locally or from R2.
+        add_action('imgpress_r2_media_moved', [$this, 'purgeAll']);
         add_action('activated_plugin', [$this, 'purgeAll']);
         add_action('deactivated_plugin', [$this, 'purgeAll']);
 

@@ -57,6 +57,7 @@ class R2_Uploader
 		}
 
 		// Upload each file; abort on first failure (all-or-nothing)
+		$missingSizes = [];
 		foreach ($files as $file) {
 			$path = $file['path'];
 			$key = $file['key'];
@@ -70,16 +71,27 @@ class R2_Uploader
 			}
 
 			if ($data === false || $data === null) {
-				// A local copy removed after an earlier offload is not a failure
-				// when R2 already holds the same key. Skipping lets a re-offload
-				// sync sub-sizes added later without needing the removed originals.
-				if ($this->fileReader === null && $previousMeta
-					&& in_array($key, $this->keysFromMeta($previousMeta), true)) {
+				// A missing local copy is fine when R2 already holds the object. Ask R2
+				// rather than trusting post meta, which may describe another bucket.
+				$head = $this->client->headObject($key);
+				if ($head['ok']) {
+					continue;
+				}
+
+				$status = (int) ($head['status'] ?? 0);
+				// A generated size that exists nowhere must not block the others. It
+				// stays unrecorded, so its URL is never pointed at R2.
+				if ($status === 404 && $sizeName !== 'full') {
+					error_log("[ImgPress R2] Skipping missing size {$sizeName}: {$path} (attachment {$attachmentId})");
+					$missingSizes[] = $sizeName;
 					continue;
 				}
 
 				error_log("[ImgPress R2] Could not read file: {$path} (attachment {$attachmentId}, size: {$sizeName})");
-				$this->markUploadFailed($attachmentId, "Local file missing or unreadable: {$key}", $previousMeta);
+				$reason = $status === 404
+					? "Local file missing and not found in R2: {$key}"
+					: "Local file missing and the R2 copy could not be checked (HTTP {$status}): {$key}";
+				$this->markUploadFailed($attachmentId, $reason, $previousMeta);
 				return false;
 			}
 
@@ -116,7 +128,7 @@ class R2_Uploader
 		// Build sizes map (key => R2 key for each sub-size)
 		$sizesMap = [];
 		foreach ($files as $file) {
-			if ($file['size'] !== 'full') {
+			if ($file['size'] !== 'full' && !in_array($file['size'], $missingSizes, true)) {
 				$sizesMap[$file['size']] = $file['key'];
 			}
 		}
@@ -128,6 +140,9 @@ class R2_Uploader
 			'sizes'       => $sizesMap,
 			'uploaded_at' => current_time('mysql'),
 		];
+		if ($missingSizes) {
+			$meta['missing'] = $missingSizes;
+		}
 
 		update_post_meta($attachmentId, '_imgpress_r2', $meta);
 
@@ -145,15 +160,20 @@ class R2_Uploader
 			}
 		}
 
-		// Delete local files if enabled (ONLY after verified upload)
-		if ($this->settings->isR2DeleteLocal()) {
+		// Delete local files if enabled (ONLY after verified upload). Without a public
+		// URL the site still serves local files, so they must stay.
+		if ($this->settings->isR2DeleteLocal() && $publicUrl !== '') {
 			foreach ($files as $file) {
+				if (in_array($file['size'], $missingSizes, true)) {
+					continue;
+				}
 				$deleted = wp_delete_file($file['path']);
 				if (!$deleted) {
 					error_log("[ImgPress R2] Could not delete local file: {$file['path']} (attachment {$attachmentId})");
 					// Log but don't fail — R2 copy is safe
 				}
 			}
+			do_action('imgpress_r2_media_moved');
 		}
 
 		return true;
@@ -207,7 +227,19 @@ class R2_Uploader
 		return true;
 	}
 
-	/** Delete local media only when a complete uploaded R2 set is recorded. */
+	/** Whether every file of the attachment exists on this server. */
+	public function hasLocalFiles(int $attachmentId): bool
+	{
+		$files = $this->collectFiles($attachmentId);
+		foreach ($files as $file) {
+			if (!file_exists($file['path'])) {
+				return false;
+			}
+		}
+		return $files !== [];
+	}
+
+	/** Delete local media only after R2 confirms it holds every one of those files. */
 	public function deleteLocal(int $attachmentId): bool
 	{
 		$meta = $this->getStatus($attachmentId);
@@ -215,15 +247,28 @@ class R2_Uploader
 			return false;
 		}
 		$files = $this->collectFiles($attachmentId);
-		if (empty($files)) {
+		// Without a public URL the site still serves local files.
+		if (empty($files) || $this->publicUrl((string) ($meta['key'] ?? '')) === '') {
 			return false;
 		}
+
+		$files = array_filter($files, static fn(array $file): bool => file_exists($file['path']));
+		$recordedKeys = $this->keysFromMeta($meta);
 		foreach ($files as $file) {
-			if (file_exists($file['path']) && !wp_delete_file($file['path'])) {
+			if (!in_array($file['key'], $recordedKeys, true) || !$this->client->headObject($file['key'])['ok']) {
+				error_log("[ImgPress R2] Keeping local files, no verified R2 copy of {$file['key']} (attachment {$attachmentId})");
 				return false;
 			}
 		}
-		return true;
+
+		$allDeleted = true;
+		foreach ($files as $file) {
+			wp_delete_file($file['path']);
+			$allDeleted = !file_exists($file['path']) && $allDeleted;
+		}
+		do_action('imgpress_r2_media_moved');
+
+		return $allDeleted;
 	}
 
 	/**
@@ -263,6 +308,7 @@ class R2_Uploader
 
 		// Clear meta
 		delete_post_meta($attachmentId, '_imgpress_r2');
+		do_action('imgpress_r2_media_moved');
 
 		return true;
 	}

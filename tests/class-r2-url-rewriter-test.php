@@ -247,6 +247,10 @@ class R2_URL_Rewriter_Test extends \WP_UnitTestCase
             'status' => 'uploaded',
             'url' => 'https://media.example.com/2026/01/test.jpg',
             'key' => '2026/01/test.jpg',
+            'sizes' => [
+                'medium' => '2026/01/test-300x300.jpg',
+                'large' => '2026/01/test-600x600.jpg',
+            ],
         ];
         update_post_meta($attachmentId, '_imgpress_r2', $meta);
 

@@ -198,6 +198,11 @@ class MockR2Client {
 		return ['ok' => true];
 	}
 
+	// Mock attachments have no files on disk, so R2 reports holding their objects.
+	public function headObject($key) {
+		return ['ok' => true, 'status' => 200];
+	}
+
 	public function headBucket() {
 		return ['ok' => true];
 	}
@@ -286,7 +291,7 @@ class TestR2Bulk {
 		global $mockAttachments, $mockMeta;
 
 		$mockAttachments = [
-			1 => ['file' => '/var/www/html/wp-content/uploads/2026/01/photo1.jpg', 'mime' => 'image/jpeg', 'title' => 'Photo 1', 'metadata' => []],
+			1 => ['file' => '/var/www/html/wp-content/uploads/2026/01/photo1.jpg', 'mime' => 'image/jpeg', 'title' => 'Photo 1', 'metadata' => ['file' => '2026/01/photo1.jpg']],
 			2 => ['file' => '/var/www/html/wp-content/uploads/2026/01/photo2.jpg', 'mime' => 'image/jpeg', 'title' => 'Photo 2', 'metadata' => []],
 			3 => ['file' => '/var/www/html/wp-content/uploads/2026/01/photo3.jpg', 'mime' => 'image/jpeg', 'title' => 'Photo 3', 'metadata' => []],
 		];

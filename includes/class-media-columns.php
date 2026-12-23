@@ -364,6 +364,11 @@ class Media_Columns
             wp_send_json_error('R2 uploader not available');
         }
 
+        // R2 may hold the only copy: bring the files back before deleting them there.
+        if (!$this->uploader->hasLocalFiles($attachmentId) && !$this->uploader->download($attachmentId)) {
+            wp_send_json_error('Not removed: the local files are missing and could not be downloaded from R2.');
+        }
+
         $ok = $this->uploader->remove($attachmentId);
 
         if (!$ok) {

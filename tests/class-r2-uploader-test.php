@@ -91,6 +91,9 @@ function trailingslashit($str) {
     return rtrim($str, '/') . '/';
 }
 
+function do_action($hook, ...$args) {
+}
+
 // Load classes
 require_once __DIR__ . '/../includes/class-r2-uploader.php';
 
@@ -131,6 +134,14 @@ class MockR2Client {
         ];
     }
 
+    public $remoteKeys = [];
+
+    public function headObject(string $key): array {
+        return in_array($key, $this->remoteKeys, true)
+            ? ['ok' => true, 'status' => 200]
+            : ['ok' => false, 'status' => 404, 'error' => 'Empty response'];
+    }
+
     public function deleteObject(string $key): array {
         $this->deletedObjects[] = $key;
 
@@ -165,6 +176,10 @@ class MockSettings {
 
     public function getR2CustomDomain(): string {
         return $this->customDomain;
+    }
+
+    public function getR2PublicBaseUrl(): string {
+        return $this->customDomain === '' ? '' : 'https://' . $this->customDomain;
     }
 
     public function isR2DeleteLocal(): bool {
@@ -606,10 +621,55 @@ testCase('Failed re-upload keeps recorded keys and reports the reason', function
 
     // Credentials corrected, local copy gone: the recorded object still counts.
     $mockClient->setFailure(false);
+    $mockClient->remoteKeys = ['2026/14/photo.jpg'];
     $retry = new ImgPress\R2_Uploader($mockClient, $mockSettings);
     assert_true($retry->upload(14), 'Retry should recover');
     assert_equals($mockMeta[14]['_imgpress_r2']['status'], 'uploaded', 'Status should recover');
     assert_false(isset($mockMeta[14]['_imgpress_r2']['error']), 'Error should be cleared');
+});
+
+testCase('A size missing everywhere is skipped, a missing original fails', function () {
+    global $mockAttachments, $mockMeta;
+
+    $mockAttachments[15] = [
+        'file' => '/var/www/html/wp-content/uploads/2026/15/photo.jpg',
+        'mime' => 'image/jpeg',
+        'metadata' => ['sizes' => ['thumbnail' => ['file' => 'photo-150x150.jpg']]],
+    ];
+    $mockClient = new MockR2Client();
+    $settings = new MockSettings();
+    $settings->setDeleteLocal(true);
+
+    $reader = fn($path) => str_contains($path, '150x150') ? false : 'data';
+    $uploader = new ImgPress\R2_Uploader($mockClient, $settings, $reader);
+    assert_true($uploader->upload(15), 'Missing size should not block the original');
+    assert_equals($mockMeta[15]['_imgpress_r2']['sizes'], [], 'Missing size must not be recorded as uploaded');
+    assert_equals($mockMeta[15]['_imgpress_r2']['missing'], ['thumbnail'], 'Missing size should be noted');
+
+    $uploader = new ImgPress\R2_Uploader($mockClient, $settings, fn($path) => false);
+    assert_false($uploader->upload(15), 'Missing original should fail');
+});
+
+testCase('Local files stay unless R2 confirms every copy', function () {
+    global $mockAttachments, $mockMeta;
+
+    $file = tempnam(sys_get_temp_dir(), 'r2');
+    $key = basename($file);
+    $mockAttachments[16] = ['file' => $file, 'mime' => 'image/jpeg', 'metadata' => []];
+    $mockMeta[16]['_imgpress_r2'] = ['status' => 'uploaded', 'key' => $key, 'sizes' => []];
+    $mockClient = new MockR2Client();
+    $settings = new MockSettings();
+    $uploader = createMockUploader($mockClient, $settings);
+
+    assert_false($uploader->deleteLocal(16), 'Object absent from R2: keep local');
+    $mockClient->remoteKeys = [$key];
+    $settings->setCustomDomain('');
+    assert_false($uploader->deleteLocal(16), 'No public URL: keep local');
+    assert_count(0, $GLOBALS['mockDeletedFiles'], 'Nothing should be deleted');
+    $settings->setCustomDomain('cdn.example.com');
+    $uploader->deleteLocal(16);
+    assert_count(1, $GLOBALS['mockDeletedFiles'], 'Verified copy: delete local');
+    unlink($file);
 });
 
 echo "\n=== Test Summary ===\n";
